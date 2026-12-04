@@ -1,0 +1,72 @@
+name: Build mymod (zip'dan)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zip'ni ochish
+        run: |
+          set -e
+          Z=$(find . -maxdepth 1 -iname "*.zip" | head -1)
+          [ -z "$Z" ] && { echo "XATO: repo ildizida .zip topilmadi"; exit 1; }
+          echo "zip: $Z"
+          mkdir -p work
+          unzip -q "$Z" -d work
+          S=$(find work -name settings.gradle | head -1)
+          [ -z "$S" ] && { echo "XATO: zip ichida settings.gradle yo'q"; exit 1; }
+          P=$(dirname "$S")
+          echo "PROJ=$P" >> $GITHUB_ENV
+          echo "loyiha: $P"
+          ls "$P" "$P/app/jni" "$P/app/jni/libs/shadowhook" | head -40
+
+      - name: ImGui yuklash (v1.91.5)
+        run: |
+          set -e
+          cd "$PROJ"
+          git clone --depth 1 --branch v1.91.5 https://github.com/ocornut/imgui.git /tmp/imgui \
+            || git clone --depth 1 https://github.com/ocornut/imgui.git /tmp/imgui
+          D=app/jni/imgui
+          mkdir -p $D/backends
+          cp /tmp/imgui/*.cpp /tmp/imgui/*.h $D/
+          cp /tmp/imgui/backends/imgui_impl_opengl3.cpp /tmp/imgui/backends/imgui_impl_opengl3.h /tmp/imgui/backends/imgui_impl_opengl3_loader.h $D/backends/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: SDK / NDK / CMake
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.7
+
+      - name: Build
+        run: |
+          cd "$PROJ"
+          gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: libmymod.so ni yig'ish
+        run: |
+          mkdir -p out/lib/arm64-v8a
+          F=$(find "$PROJ/app/build" -name libmymod.so -path "*stripped_native_libs*" -path "*arm64-v8a*" | head -1)
+          [ -z "$F" ] && F=$(find "$PROJ/app/build" -name libmymod.so -path "*arm64-v8a*" | head -1)
+          echo "topildi: $F"
+          cp "$F" out/lib/arm64-v8a/
+          ls -la out/lib/arm64-v8a
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mymod-arm64
+          path: out/
