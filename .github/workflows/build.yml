@@ -19,6 +19,9 @@ jobs:
           echo "zip: $Z"
           mkdir -p work
           unzip -q "$Z" -d work
+          # ZIP UTC+5 timestampini UTC runner'ga moslash (Ninja 100-loop xatosini tuzatadi)
+          rm -rf work/app/.cxx work/.cxx
+          find work -exec touch {} +
           S=$(find work -name settings.gradle | head -1)
           [ -z "$S" ] && { echo "XATO: zip ichida settings.gradle yo'q"; exit 1; }
           P=$(dirname "$S")
